@@ -6,7 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
 // Protected by SEED_SECRET header. Run once to populate categories & subcategories.
 export async function POST(req: NextRequest) {
   const secret = req.headers.get("x-seed-secret");
-  if (!secret || secret !== process.env.SEED_SECRET) {
+  if (!secret || secret.trim() !== (process.env.SEED_SECRET ?? "").trim()) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
