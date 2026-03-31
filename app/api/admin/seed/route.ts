@@ -1,5 +1,5 @@
 import { hashPassword } from "@/lib/hash";
-import { prisma } from "@/lib/prisma";
+import { createAdminClient } from "@/lib/supabase-server";
 import { NextRequest, NextResponse } from "next/server";
 
 // POST /api/admin/seed
@@ -13,6 +13,7 @@ export async function POST(req: NextRequest) {
   const results: string[] = [];
 
   try {
+  const sb = createAdminClient();
 
   // ── categories ────────────────────────────────────────────────────────────
   const categories = [
@@ -34,14 +35,16 @@ export async function POST(req: NextRequest) {
     { nameEn: "Special Learning", nameAr: "التعليم الخاص", icon: "special_learning" },
   ];
 
-  for (const cat of categories) {
-    await prisma.category.upsert({
-      where: { nameEn: cat.nameEn },
-      update: {},
-      create: cat,
-    });
-  }
+  const { error: catErr } = await sb.from("Category").upsert(categories, { onConflict: "nameEn" });
+  if (catErr) throw new Error(`Category upsert failed: ${catErr.message}`);
   results.push(`✅ ${categories.length} categories seeded`);
+
+  // Fetch category IDs for subcategory mapping
+  const { data: catRows, error: fetchErr } = await sb.from("Category").select("id, nameEn");
+  if (fetchErr) throw new Error(`Category fetch failed: ${fetchErr.message}`);
+  const catMap: Record<string, string> = Object.fromEntries(
+    (catRows ?? []).map((c: { id: string; nameEn: string }) => [c.nameEn, c.id])
+  );
 
   // ── subcategory data ───────────────────────────────────────────────────────
   type Sub = { nameEn: string; nameAr: string; groupEn: string; groupAr: string };
@@ -519,25 +522,22 @@ export async function POST(req: NextRequest) {
     ],
   };
 
-  // Seed all subcategories
-  let totalSubcategories = 0;
+  // Build all subcategory rows and batch-upsert
+  const allSubs: Array<Sub & { categoryId: string }> = [];
   for (const [catName, subs] of Object.entries(subcategoryMap)) {
-    const cat = await prisma.category.findUnique({ where: { nameEn: catName } });
-    if (!cat) {
+    const categoryId = catMap[catName];
+    if (!categoryId) {
       results.push(`⚠️  Category not found: ${catName}`);
       continue;
     }
     for (const sub of subs) {
-      await prisma.subcategory.upsert({
-        where: { categoryId_nameEn: { categoryId: cat.id, nameEn: sub.nameEn } },
-        update: {},
-        create: { ...sub, categoryId: cat.id },
-      });
+      allSubs.push({ ...sub, categoryId });
     }
-    totalSubcategories += subs.length;
     results.push(`  ✅ ${subs.length} subcategories → ${catName}`);
   }
-  results.push(`✅ ${totalSubcategories} total subcategories seeded`);
+  const { error: subErr } = await sb.from("Subcategory").upsert(allSubs, { onConflict: "categoryId,nameEn" });
+  if (subErr) throw new Error(`Subcategory upsert failed: ${subErr.message}`);
+  results.push(`✅ ${allSubs.length} total subcategories seeded`);
 
   // ── App settings
   const appSettings = [
@@ -549,28 +549,17 @@ export async function POST(req: NextRequest) {
     { key: "tutor_approval_required", value: "true", description: "Require admin approval for new tutors" },
     { key: "allow_registrations", value: "true", description: "Allow new user registrations" },
   ];
-  for (const setting of appSettings) {
-    await prisma.appSetting.upsert({
-      where: { key: setting.key },
-      update: { value: setting.value },
-      create: setting,
-    });
-  }
+  const { error: settErr } = await sb.from("AppSetting").upsert(appSettings, { onConflict: "key" });
+  if (settErr) throw new Error(`AppSetting upsert failed: ${settErr.message}`);
   results.push(`✅ ${appSettings.length} app settings seeded`);
 
   // Admin user
   const adminHash = await hashPassword("Admin@123456");
-  await prisma.user.upsert({
-    where: { email: "admin@nibras.com" },
-    update: {},
-    create: {
-      email: "admin@nibras.com",
-      passwordHash: adminHash,
-      name: "Admin",
-      nameAr: "المدير",
-      role: "ADMIN",
-    },
-  });
+  const { error: userErr } = await sb.from("User").upsert(
+    { email: "admin@nibras.com", passwordHash: adminHash, name: "Admin", nameAr: "المدير", role: "ADMIN" },
+    { onConflict: "email" }
+  );
+  if (userErr) throw new Error(`Admin user upsert failed: ${userErr.message}`);
   results.push("✅ Admin user: admin@nibras.com");
 
   return NextResponse.json({ success: true, results });
