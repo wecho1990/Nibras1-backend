@@ -35,7 +35,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, message: "No duplicates found" });
     }
 
-    // Delete duplicates (Subcategory rows cascade automatically via FK)
+    // Delete subcategories linked to duplicate categories first (no cascade in Supabase)
+    const { error: subDelErr } = await sb
+      .from("Subcategory")
+      .delete()
+      .in("categoryId", deleteIds);
+    if (subDelErr) throw new Error(`Subcategory delete failed: ${subDelErr.message}`);
+
+    // Delete duplicate categories
     const { error: delErr } = await sb
       .from("Category")
       .delete()
