@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
     { nameEn: "Special Learning", nameAr: "التعليم الخاص", icon: "special_learning" },
   ];
 
-  const { error: catErr } = await sb.from("Category").upsert(categories, { onConflict: "nameEn" });
+  const { error: catErr } = await sb.from("Category").upsert(categories, { ignoreDuplicates: true });
   if (catErr) throw new Error(`Category upsert failed: ${catErr.message}`);
   results.push(`✅ ${categories.length} categories seeded`);
 
@@ -535,7 +535,7 @@ export async function POST(req: NextRequest) {
     }
     results.push(`  ✅ ${subs.length} subcategories → ${catName}`);
   }
-  const { error: subErr } = await sb.from("Subcategory").upsert(allSubs, { onConflict: "categoryId,nameEn" });
+  const { error: subErr } = await sb.from("Subcategory").upsert(allSubs, { ignoreDuplicates: true });
   if (subErr) throw new Error(`Subcategory upsert failed: ${subErr.message}`);
   results.push(`✅ ${allSubs.length} total subcategories seeded`);
 
@@ -549,7 +549,7 @@ export async function POST(req: NextRequest) {
     { key: "tutor_approval_required", value: "true", description: "Require admin approval for new tutors" },
     { key: "allow_registrations", value: "true", description: "Allow new user registrations" },
   ];
-  const { error: settErr } = await sb.from("AppSetting").upsert(appSettings, { onConflict: "key" });
+  const { error: settErr } = await sb.from("AppSetting").upsert(appSettings, { ignoreDuplicates: true });
   if (settErr) throw new Error(`AppSetting upsert failed: ${settErr.message}`);
   results.push(`✅ ${appSettings.length} app settings seeded`);
 
@@ -557,7 +557,7 @@ export async function POST(req: NextRequest) {
   const adminHash = await hashPassword("Admin@123456");
   const { error: userErr } = await sb.from("User").upsert(
     { email: "admin@nibras.com", passwordHash: adminHash, name: "Admin", nameAr: "المدير", role: "ADMIN" },
-    { onConflict: "email" }
+    { ignoreDuplicates: true }
   );
   if (userErr) throw new Error(`Admin user upsert failed: ${userErr.message}`);
   results.push("✅ Admin user: admin@nibras.com");
