@@ -540,14 +540,15 @@ export async function POST(req: NextRequest) {
   results.push(`✅ ${allSubs.length} total subcategories seeded`);
 
   // ── App settings
+  const now = new Date().toISOString();
   const appSettings = [
-    { key: "app_name", value: "Nibras", description: "App display name" },
-    { key: "app_name_ar", value: "نبراس", description: "App display name in Arabic" },
-    { key: "min_session_minutes", value: "30", description: "Minimum booking session duration in minutes" },
-    { key: "max_session_minutes", value: "480", description: "Maximum booking session duration in minutes" },
-    { key: "support_email", value: "support@nibras.com", description: "Support contact email" },
-    { key: "tutor_approval_required", value: "true", description: "Require admin approval for new tutors" },
-    { key: "allow_registrations", value: "true", description: "Allow new user registrations" },
+    { key: "app_name", value: "Nibras", description: "App display name", updatedAt: now },
+    { key: "app_name_ar", value: "نبراس", description: "App display name in Arabic", updatedAt: now },
+    { key: "min_session_minutes", value: "30", description: "Minimum booking session duration in minutes", updatedAt: now },
+    { key: "max_session_minutes", value: "480", description: "Maximum booking session duration in minutes", updatedAt: now },
+    { key: "support_email", value: "support@nibras.com", description: "Support contact email", updatedAt: now },
+    { key: "tutor_approval_required", value: "true", description: "Require admin approval for new tutors", updatedAt: now },
+    { key: "allow_registrations", value: "true", description: "Allow new user registrations", updatedAt: now },
   ];
   const { error: settErr } = await sb.from("AppSetting").upsert(appSettings, { ignoreDuplicates: true });
   if (settErr) throw new Error(`AppSetting upsert failed: ${settErr.message}`);
