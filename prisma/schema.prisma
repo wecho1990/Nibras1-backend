@@ -1,0 +1,228 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum Role {
+  STUDENT
+  TUTOR
+  ADMIN
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+}
+
+enum AuditAction {
+  APPROVE_TUTOR
+  REJECT_TUTOR
+  BAN_USER
+  UNBAN_USER
+  DELETE_USER
+  DELETE_TUTOR
+  DELETE_REVIEW
+  EDIT_CATEGORY
+  DELETE_CATEGORY
+  CANCEL_BOOKING
+  OVERRIDE_RATE
+  EDIT_APP_SETTING
+}
+
+// ─── Users ────────────────────────────────────────────────────────────────────
+
+model User {
+  id           Int        @id @default(autoincrement())
+  email        String     @unique
+  passwordHash String
+  role         Role       @default(STUDENT)
+  name         String
+  nameAr       String?
+  isBanned     Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+
+  tutor        Tutor?
+  bookings     Booking[]
+  sentMessages Message[]
+  reviews      Review[]   @relation("Reviewer")
+  pushTokens   PushToken[]
+  auditActions AuditLog[] @relation("AdminActor")
+}
+
+// ─── Tutors ───────────────────────────────────────────────────────────────────
+
+model Tutor {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @unique
+  bio         String?
+  bioAr       String?
+  hourlyRate  Decimal? @db.Decimal(10, 2)
+  photoUrl    String?
+  rating      Decimal? @db.Decimal(3, 2)
+  reviewCount Int      @default(0)
+  isApproved  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  user      User            @relation(fields: [userId],   references: [id])
+  subjects  TutorSubject[]
+  languages TutorLanguage[]
+  locations TutorLocation[]
+  documents TutorDocument[]
+  reviews   Review[]
+  bookings  Booking[]
+}
+
+model TutorSubject {
+  id            Int         @id @default(autoincrement())
+  tutorId       Int
+  subcategoryId Int
+  tutor         Tutor       @relation(fields: [tutorId],       references: [id], onDelete: Cascade)
+  subcategory   Subcategory @relation(fields: [subcategoryId], references: [id], onDelete: Cascade)
+  @@unique([tutorId, subcategoryId])
+}
+
+model TutorLanguage {
+  id       Int    @id @default(autoincrement())
+  tutorId  Int
+  language String
+  tutor    Tutor  @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  @@unique([tutorId, language])
+}
+
+model TutorLocation {
+  id        Int      @id @default(autoincrement())
+  tutorId   Int
+  city      String
+  country   String
+  timeSlots String[]
+  tutor     Tutor    @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+}
+
+model TutorDocument {
+  id        Int      @id @default(autoincrement())
+  tutorId   Int
+  type      String
+  url       String
+  createdAt DateTime @default(now())
+  tutor     Tutor    @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+}
+
+// ─── Categories ───────────────────────────────────────────────────────────────
+
+model Category {
+  id            Int           @id @default(autoincrement())
+  nameEn        String        @unique
+  nameAr        String?
+  icon          String?
+  subcategories Subcategory[]
+}
+
+model Subcategory {
+  id         Int            @id @default(autoincrement())
+  categoryId Int
+  nameEn     String
+  nameAr     String?
+  groupEn    String?
+  groupAr    String?
+  icon       String?
+  category   Category       @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  tutors     TutorSubject[]
+  bookings   Booking[]
+  @@unique([categoryId, nameEn])
+}
+
+// ─── Bookings ─────────────────────────────────────────────────────────────────
+
+model Booking {
+  id              Int           @id @default(autoincrement())
+  tutorId         Int
+  studentId       Int
+  subcategoryId   Int
+  scheduledAt     DateTime
+  durationMinutes Int
+  totalPrice      Decimal?      @db.Decimal(10, 2)
+  status          BookingStatus @default(PENDING)
+  notes           String?
+  createdAt       DateTime      @default(now())
+
+  tutor              Tutor             @relation(fields: [tutorId],       references: [id])
+  student            User              @relation(fields: [studentId],     references: [id])
+  subcategory        Subcategory       @relation(fields: [subcategoryId], references: [id])
+  messages           Message[]
+  reviewSubmission   ReviewSubmission?
+}
+
+// ─── Messages ─────────────────────────────────────────────────────────────────
+
+model Message {
+  id        Int      @id @default(autoincrement())
+  bookingId Int
+  senderId  Int
+  content   String
+  createdAt DateTime @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  sender  User    @relation(fields: [senderId],  references: [id])
+}
+
+// ─── Reviews ──────────────────────────────────────────────────────────────────
+
+model Review {
+  id         Int      @id @default(autoincrement())
+  tutorId    Int
+  reviewerId Int
+  rating     Int
+  comment    String?
+  commentAr  String?
+  isHidden   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  tutor    Tutor @relation(fields: [tutorId],    references: [id], onDelete: Cascade)
+  reviewer User  @relation("Reviewer", fields: [reviewerId], references: [id])
+}
+
+model ReviewSubmission {
+  id        Int      @id @default(autoincrement())
+  bookingId Int      @unique
+  createdAt DateTime @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+}
+
+// ─── Admin ────────────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id         Int         @id @default(autoincrement())
+  adminId    Int
+  action     AuditAction
+  targetType String
+  targetId   Int
+  note       String?
+  createdAt  DateTime    @default(now())
+
+  admin User @relation("AdminActor", fields: [adminId], references: [id])
+}
+
+model AppSetting {
+  key         String   @id
+  value       String
+  description String?
+  updatedAt   DateTime @updatedAt
+}
+
+// ─── Push Notifications (future) ──────────────────────────────────────────────
+
+model PushToken {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  token     String   @unique
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
