@@ -12,6 +12,8 @@ export async function POST(req: NextRequest) {
 
   const results: string[] = [];
 
+  try {
+
   // ── categories ────────────────────────────────────────────────────────────
   const categories = [
     { nameEn: "Architecture", nameAr: "الهندسة المعمارية", icon: "architecture" },
@@ -537,7 +539,7 @@ export async function POST(req: NextRequest) {
   }
   results.push(`✅ ${totalSubcategories} total subcategories seeded`);
 
-  // App settings
+  // ── App settings
   const appSettings = [
     { key: "app_name", value: "Nibras", description: "App display name" },
     { key: "app_name_ar", value: "نبراس", description: "App display name in Arabic" },
@@ -572,4 +574,9 @@ export async function POST(req: NextRequest) {
   results.push("✅ Admin user: admin@nibras.com");
 
   return NextResponse.json({ success: true, results });
+
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
 }
