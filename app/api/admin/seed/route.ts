@@ -554,13 +554,15 @@ export async function POST(req: NextRequest) {
   if (settErr) throw new Error(`AppSetting upsert failed: ${settErr.message}`);
   results.push(`✅ ${appSettings.length} app settings seeded`);
 
-  // Admin user
+  // Admin user — treat "already exists" as success
   const adminHash = await hashPassword("Admin@123456");
   const { error: userErr } = await sb.from("User").upsert(
     { email: "admin@nibras.com", passwordHash: adminHash, name: "Admin", nameAr: "المدير", role: "ADMIN" },
     { ignoreDuplicates: true }
   );
-  if (userErr) throw new Error(`Admin user upsert failed: ${userErr.message}`);
+  if (userErr && !userErr.message.includes("duplicate key")) {
+    throw new Error(`Admin user upsert failed: ${userErr.message}`);
+  }
   results.push("✅ Admin user: admin@nibras.com");
 
   return NextResponse.json({ success: true, results });
