@@ -61,7 +61,7 @@ export async function GET(req: NextRequest) {
        languages:TutorLanguage(language)`
     )
     .eq("isApproved", true)
-    .not("user.isBanned", "eq", true)
+    .eq("User.isBanned", false)
     .range(from, to);
 
   if (tutorIdFilter) query = query.in("id", tutorIdFilter);
