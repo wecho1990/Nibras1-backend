@@ -1,4 +1,5 @@
 import { requireAuth } from "@/lib/auth-utils";
+import { sendAdminNewTutorAlert } from "@/lib/email";
 import { createAdminClient } from "@/lib/supabase-server";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -88,6 +89,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Failed to create tutor profile" }, { status: 500 });
     }
     tutorId = created.id;
+    // Notify admin of new tutor registration (fire-and-forget)
+    const { data: userForEmail } = await sb.from("User").select("name, email").eq("id", result.user.id).maybeSingle();
+    void sendAdminNewTutorAlert(userForEmail?.name ?? "Unknown", userForEmail?.email ?? "", tutorId);
   }
 
   // Replace related rows

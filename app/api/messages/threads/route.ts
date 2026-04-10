@@ -49,8 +49,8 @@ export async function GET(req: NextRequest) {
     bookings = data ?? [];
   }
 
-  // Attach last message to each thread
-  const threads = await Promise.all(
+  // Attach last message to each booking thread
+  const bookingThreads = await Promise.all(
     bookings.map(async (b: any) => {
       const { data: lastMsg } = await sb
         .from("Message")
@@ -72,9 +72,50 @@ export async function GET(req: NextRequest) {
         subject_name: b.subcategory?.nameEn ?? null,
         last_message: lastMsg?.content ?? null,
         last_sent_at: lastMsg?.createdAt ?? null,
+        is_direct: false,
+        conversation_id: null as number | null,
       };
     })
   );
+
+  // ── Direct message threads ─────────────────────────────────────────────────
+  const { data: directConvs } = await sb
+    .from("DirectConversation")
+    .select(`
+      id, createdAt,
+      userA:User!DirectConversation_userAId_fkey(id, name),
+      userB:User!DirectConversation_userBId_fkey(id, name)
+    `)
+    .or(`userAId.eq.${userId},userBId.eq.${userId}`)
+    .order("createdAt", { ascending: false });
+
+  const directThreads = await Promise.all(
+    (directConvs ?? []).map(async (conv: any) => {
+      const otherUser =
+        (conv.userA as any)?.id === userId ? conv.userB : conv.userA;
+
+      const { data: lastMsg } = await sb
+        .from("DirectMessage")
+        .select("content, createdAt")
+        .eq("conversationId", conv.id)
+        .order("createdAt", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      return {
+        booking_id: conv.id,          // reuse field — frontend uses as key
+        booking_date: conv.createdAt,
+        other_name: (otherUser as any)?.name ?? "User",
+        subject_name: null,
+        last_message: lastMsg?.content ?? null,
+        last_sent_at: lastMsg?.createdAt ?? null,
+        is_direct: true,
+        conversation_id: conv.id,
+      };
+    })
+  );
+
+  const threads = [...bookingThreads, ...directThreads];
 
   return NextResponse.json({ threads });
 }

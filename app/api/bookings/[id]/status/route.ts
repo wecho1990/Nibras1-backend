@@ -1,4 +1,5 @@
 import { requireAuth } from "@/lib/auth-utils";
+import { sendPush } from "@/lib/push";
 import { createAdminClient } from "@/lib/supabase-server";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -30,7 +31,7 @@ export async function PATCH(
   const sb = createAdminClient();
   const { data: booking } = await sb
     .from("Booking")
-    .select("id, status, tutor:Tutor(userId)")
+    .select("id, status, studentId, tutor:Tutor(userId, user:User(name))")
     .eq("id", bookingId)
     .maybeSingle();
 
@@ -54,6 +55,28 @@ export async function PATCH(
     .eq("id", bookingId)
     .select()
     .single();
+
+  // Notify student of confirmation or cancellation (fire-and-forget)
+  const tutorName = (booking.tutor as any)?.user?.name ?? "Your tutor";
+  if (parsed.data.status === "CONFIRMED") {
+    void sendPush(
+      sb,
+      (booking as any).studentId,
+      "Booking Confirmed ✅",
+      `${tutorName} confirmed your session.`,
+      "booking_confirmed",
+      { bookingId },
+    );
+  } else {
+    void sendPush(
+      sb,
+      (booking as any).studentId,
+      "Booking Cancelled",
+      `${tutorName} cancelled your session.`,
+      "booking_cancelled",
+      { bookingId },
+    );
+  }
 
   return NextResponse.json({ booking: updated });
 }

@@ -45,6 +45,7 @@ model User {
   role         Role       @default(STUDENT)
   name         String
   nameAr       String?
+  phone        String?
   isBanned     Boolean    @default(false)
   createdAt    DateTime   @default(now())
 
@@ -53,7 +54,14 @@ model User {
   sentMessages Message[]
   reviews      Review[]   @relation("Reviewer")
   pushTokens   PushToken[]
+  notifications Notification[]
   auditActions AuditLog[] @relation("AdminActor")
+  directConvA  DirectConversation[] @relation("DCA")
+  directConvB  DirectConversation[] @relation("DCB")
+  directMessages DirectMessage[]    @relation("DMSender")
+  favorites      Favorite[]
+  groupEnrollments GroupEnrollment[]
+  groupSessionReviews GroupSessionReview[] @relation("GroupReviewer")
 }
 
 // ─── Tutors ───────────────────────────────────────────────────────────────────
@@ -77,6 +85,9 @@ model Tutor {
   documents TutorDocument[]
   reviews   Review[]
   bookings  Booking[]
+  favoritedBy  Favorite[]
+  availability TutorAvailability[]
+  groupSessions GroupSession[]
 }
 
 model TutorSubject {
@@ -114,6 +125,20 @@ model TutorDocument {
   tutor     Tutor    @relation(fields: [tutorId], references: [id], onDelete: Cascade)
 }
 
+// ─── Tutor Availability ───────────────────────────────────────────────────────
+
+model TutorAvailability {
+  id         Int    @id @default(autoincrement())
+  tutorId    Int
+  dayOfWeek  Int    // 0 = Sunday … 6 = Saturday
+  startTime  String // "09:00" — 24-hour HH:MM
+  endTime    String // "10:00" — 24-hour HH:MM
+
+  tutor Tutor @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+
+  @@unique([tutorId, dayOfWeek, startTime])
+}
+
 // ─── Categories ───────────────────────────────────────────────────────────────
 
 model Category {
@@ -135,6 +160,7 @@ model Subcategory {
   category   Category       @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   tutors     TutorSubject[]
   bookings   Booking[]
+  groupSessions GroupSession[]
   @@unique([categoryId, nameEn])
 }
 
@@ -150,6 +176,9 @@ model Booking {
   totalPrice      Decimal?      @db.Decimal(10, 2)
   status          BookingStatus @default(PENDING)
   notes           String?
+  reminderSent    Boolean       @default(false)
+  rescheduledAt   DateTime?
+  rescheduleNote  String?
   createdAt       DateTime      @default(now())
 
   tutor              Tutor             @relation(fields: [tutorId],       references: [id])
@@ -166,13 +195,40 @@ model Message {
   bookingId Int
   senderId  Int
   content   String
+  fileUrl   String?
+  fileType  String?  // "image" | null
   createdAt DateTime @default(now())
 
   booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   sender  User    @relation(fields: [senderId],  references: [id])
 }
 
-// ─── Reviews ──────────────────────────────────────────────────────────────────
+// ─── Direct Conversations (no booking required) ──────────────────────────────
+
+model DirectConversation {
+  id        Int      @id @default(autoincrement())
+  // userAId is always min(idA, idB), userBId is always max(idA, idB) — prevents duplicates
+  userAId   Int
+  userBId   Int
+  createdAt DateTime @default(now())
+
+  userA    User            @relation("DCA", fields: [userAId], references: [id])
+  userB    User            @relation("DCB", fields: [userBId], references: [id])
+  messages DirectMessage[]
+
+  @@unique([userAId, userBId])
+}
+
+model DirectMessage {
+  id             Int      @id @default(autoincrement())
+  conversationId Int
+  senderId       Int
+  content        String
+  createdAt      DateTime @default(now())
+
+  conversation DirectConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User               @relation("DMSender", fields: [senderId], references: [id])
+}
 
 model Review {
   id         Int      @id @default(autoincrement())
@@ -225,4 +281,85 @@ model PushToken {
   token     String   @unique
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ─── In-app Notification Inbox ────────────────────────────────────────────────
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  title     String
+  body      String
+  type      String   // booking_new | booking_confirmed | booking_cancelled | new_message | new_dm | tutor_approved
+  data      Json?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+// ─── Favorites ────────────────────────────────────────────────────────────────
+
+model Favorite {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  tutorId   Int
+  createdAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId],  references: [id], onDelete: Cascade)
+  tutor Tutor @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tutorId])
+}
+
+// ─── Group Sessions ────────────────────────────────────────────────
+
+model GroupSession {
+  id              Int      @id @default(autoincrement())
+  tutorId         Int
+  subcategoryId   Int
+  title           String
+  titleAr         String?
+  scheduledAt     DateTime
+  durationMinutes Int      @default(60)
+  maxStudents     Int      @default(10)
+  pricePerStudent Decimal  @db.Decimal(10, 2)
+  notes           String?
+  status          String   @default("upcoming") // upcoming | cancelled | completed
+  createdAt       DateTime @default(now())
+
+  tutor       Tutor             @relation(fields: [tutorId],       references: [id], onDelete: Cascade)
+  subcategory Subcategory       @relation(fields: [subcategoryId], references: [id])
+  enrollments GroupEnrollment[]
+  reviews     GroupSessionReview[]
+}
+
+model GroupEnrollment {
+  id             Int      @id @default(autoincrement())
+  groupSessionId Int
+  studentId      Int
+  createdAt      DateTime @default(now())
+
+  groupSession GroupSession @relation(fields: [groupSessionId], references: [id], onDelete: Cascade)
+  student      User         @relation(fields: [studentId],      references: [id], onDelete: Cascade)
+
+  @@unique([groupSessionId, studentId])
+}
+
+// ─── Group Session Reviews ─────────────────────────────────────────────────────
+
+model GroupSessionReview {
+  id             Int      @id @default(autoincrement())
+  groupSessionId Int
+  reviewerId     Int      // student userId
+  tutorId        Int      // denormalized for fast rating recalculation
+  rating         Int      // 1–5
+  comment        String?
+  createdAt      DateTime @default(now())
+
+  groupSession GroupSession @relation(fields: [groupSessionId], references: [id], onDelete: Cascade)
+  reviewer     User         @relation("GroupReviewer", fields: [reviewerId], references: [id])
+
+  @@unique([groupSessionId, reviewerId])
 }

@@ -1,4 +1,5 @@
 import { requireAuth } from "@/lib/auth-utils";
+import { sendPush } from "@/lib/push";
 import { createAdminClient } from "@/lib/supabase-server";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -99,6 +100,18 @@ export async function POST(req: NextRequest) {
        subcategory:Subcategory(nameEn, nameAr)`
     )
     .single();
+
+  // Notify tutor about the new booking request (fire-and-forget)
+  if (booking && tutor?.userId) {
+    void sendPush(
+      sb,
+      tutor.userId,
+      "New booking request",
+      `${result.user.name} has requested a session with you.`,
+      "booking_new",
+      { bookingId: booking.id },
+    );
+  }
 
   return NextResponse.json({ booking }, { status: 201 });
 }

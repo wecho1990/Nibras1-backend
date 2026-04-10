@@ -1,4 +1,5 @@
 import { requireAuth } from "@/lib/auth-utils";
+import { sendPush } from "@/lib/push";
 import { createAdminClient } from "@/lib/supabase-server";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -44,6 +45,27 @@ export async function PATCH(
     .eq("id", bookingId)
     .select()
     .single();
+
+  // Notify the other party (fire-and-forget)
+  if (isStudent && tutorUserId) {
+    void sendPush(
+      sb,
+      tutorUserId,
+      "Booking Cancelled",
+      `${result.user.name} cancelled a session.`,
+      "booking_cancelled",
+      { bookingId },
+    );
+  } else if (isTutor) {
+    void sendPush(
+      sb,
+      booking.studentId,
+      "Booking Cancelled",
+      "Your tutor cancelled the session.",
+      "booking_cancelled",
+      { bookingId },
+    );
+  }
 
   return NextResponse.json({ booking: updated });
 }

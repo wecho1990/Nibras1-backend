@@ -42,12 +42,36 @@ export async function requireAuth(req: NextRequest) {
   return { user };
 }
 
-/** Admin-only guard — returns 403 for non-admin roles */
+/** Admin-only guard — accepts Bearer token (mobile) OR NextAuth session cookie (admin dashboard) */
 export async function requireAdmin(req: NextRequest) {
-  const result = await requireAuth(req);
-  if ("error" in result) return result;
-  if (result.user.role !== "ADMIN") {
+  // If a Bearer token is present, use the standard JWT flow
+  if (extractToken(req)) {
+    const result = await requireAuth(req);
+    if ("error" in result) return result;
+    if (result.user.role !== "ADMIN") {
+      return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+    }
+    return result;
+  }
+
+  // Fallback: check NextAuth session cookie (admin dashboard browser requests)
+  const { auth } = await import("@/lib/auth");
+  const session = await auth();
+  if (!session?.user) {
+    return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+  }
+  if ((session.user as any).role !== "ADMIN") {
     return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
   }
-  return result;
+  const userId = Number((session.user as any).id);
+  const sb = createAdminClient();
+  const { data: user } = await sb
+    .from("User")
+    .select("id, email, role, isBanned, passwordHash, name")
+    .eq("id", userId)
+    .single();
+  if (!user || user.isBanned) {
+    return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+  }
+  return { user };
 }
