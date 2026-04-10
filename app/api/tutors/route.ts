@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
   let query = sb
     .from("Tutor")
     .select(
-      `id, photoUrl, bio, bioAr, hourlyRate, rating, reviewCount, isOnline,
+      `id, photoUrl, bio, bioAr, hourlyRate, rating, reviewCount,
        user:User!inner(id, name, nameAr, isBanned),
        subjects:TutorSubject(subcategory:Subcategory(id, nameEn, nameAr)),
        languages:TutorLanguage(language)`
@@ -67,8 +67,6 @@ export async function GET(req: NextRequest) {
   if (minPrice !== null) query = query.gte("hourlyRate", minPrice);
   if (maxPrice !== null) query = query.lte("hourlyRate", maxPrice);
   if (minRating !== null) query = query.gte("rating", minRating);
-  if (onlineOnly) query = query.eq("isOnline", true);
-
   // Apply ordering
   if (type === "new") {
     query = query.order("createdAt", { ascending: false });
@@ -82,10 +80,6 @@ export async function GET(req: NextRequest) {
     query = query.order("hourlyRate", { ascending: false, nullsFirst: false });
   } else if (sort === "reviews") {
     query = query.order("reviewCount", { ascending: false });
-  } else if (sort === "online") {
-    query = query
-      .order("isOnline", { ascending: false })
-      .order("rating", { ascending: false, nullsFirst: false });
   } else {
     // Default: top rated
     query = query
