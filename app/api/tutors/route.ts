@@ -61,7 +61,6 @@ export async function GET(req: NextRequest) {
        languages:TutorLanguage(language)`
     )
     .eq("isApproved", true)
-    .eq("User.isBanned", false)
     .range(from, to);
 
   if (tutorIdFilter) query = query.in("id", tutorIdFilter);
@@ -100,10 +99,12 @@ export async function GET(req: NextRequest) {
 
   const { data: tutors } = await query;
 
-  const tutorsClean = (tutors ?? []).map(({ ...t }: any) => ({
-    ...t,
-    user: t.user ? { id: t.user.id, name: t.user.name, nameAr: t.user.nameAr } : t.user,
-  }));
+  const tutorsClean = (tutors ?? [])
+    .filter((t: any) => !t.user?.isBanned)
+    .map(({ ...t }: any) => ({
+      ...t,
+      user: t.user ? { id: t.user.id, name: t.user.name, nameAr: t.user.nameAr } : t.user,
+    }));
 
   return NextResponse.json({ tutors: tutorsClean, page });
 }
