@@ -41,11 +41,16 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const { data: messages } = await sb
+  const { data: messages, error: msgErr } = await sb
     .from("Message")
-    .select("id, senderId, content, fileUrl, fileType, createdAt, sender:User(id, name)")
+    .select("id, senderId, content, fileUrl, fileType, createdAt")
     .eq("bookingId", bookingId)
     .order("createdAt", { ascending: true });
+
+  if (msgErr) {
+    console.error('[GET /api/messages] Supabase error:', msgErr.message);
+    return NextResponse.json({ error: 'Failed to fetch messages' }, { status: 500 });
+  }
 
   return NextResponse.json({ messages });
 }
@@ -81,11 +86,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const { data: message } = await sb
+  const { data: message, error: insertErr } = await sb
     .from("Message")
     .insert({ bookingId, senderId: result.user.id, content, fileUrl, fileType })
-    .select("id, content, fileUrl, fileType, createdAt, sender:User(id, name)")
+    .select("id, content, fileUrl, fileType, createdAt")
     .single();
+
+  if (insertErr) {
+    console.error('[POST /api/messages] Supabase insert error:', insertErr.message);
+    return NextResponse.json({ error: 'Failed to send message' }, { status: 500 });
+  }
 
   // Notify the other party in the booking chat (fire-and-forget)
   const msgTutorUserId = (booking.tutor as any)?.userId;
