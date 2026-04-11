@@ -25,17 +25,25 @@ export async function GET(req: NextRequest) {
 
   const sb = createAdminClient();
 
-  // Verify the user is part of this booking
+  // Step 1: get booking participant IDs (no JOIN)
   const { data: booking } = await sb
     .from("Booking")
-    .select("studentId, tutor:Tutor(userId)")
+    .select("studentId, tutorId")
     .eq("id", bookingId)
     .maybeSingle();
 
   if (!booking) {
     return NextResponse.json({ error: "Booking not found" }, { status: 404 });
   }
-  const tutorUserId = (booking.tutor as any)?.userId;
+
+  // Step 2: get tutor's user ID separately
+  const { data: tutorRow } = await sb
+    .from("Tutor")
+    .select("userId")
+    .eq("id", booking.tutorId)
+    .maybeSingle();
+
+  const tutorUserId = tutorRow?.userId;
   const isParticipant = Number(booking.studentId) === result.user.id || Number(tutorUserId) === result.user.id;
   if (!isParticipant) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -70,17 +78,25 @@ export async function POST(req: NextRequest) {
 
   const sb = createAdminClient();
 
-  // Verify the user is part of this booking
+  // Step 1: get booking participant IDs (no JOIN)
   const { data: booking } = await sb
     .from("Booking")
-    .select("studentId, tutor:Tutor(userId)")
+    .select("studentId, tutorId")
     .eq("id", bookingId)
     .maybeSingle();
 
   if (!booking) {
     return NextResponse.json({ error: "Booking not found" }, { status: 404 });
   }
-  const tutorUserId = (booking.tutor as any)?.userId;
+
+  // Step 2: get tutor's user ID separately
+  const { data: tutorRow } = await sb
+    .from("Tutor")
+    .select("userId")
+    .eq("id", booking.tutorId)
+    .maybeSingle();
+
+  const tutorUserId = tutorRow?.userId;
   const isParticipant = Number(booking.studentId) === result.user.id || Number(tutorUserId) === result.user.id;
   if (!isParticipant) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -97,10 +113,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Failed to send message' }, { status: 500 });
   }
 
-  // Notify the other party in the booking chat (fire-and-forget)
-  const msgTutorUserId = (booking.tutor as any)?.userId;
+  // Notify the other party
   const otherPartyUserId =
-    result.user.id === booking.studentId ? msgTutorUserId : booking.studentId;
+    result.user.id === Number(booking.studentId) ? tutorUserId : Number(booking.studentId);
   if (otherPartyUserId) {
     void sendPush(
       sb,
